@@ -12,8 +12,8 @@ class AutonomousCar:
         self.max_steering_angle = 0.6  
         self.radius = 14.0  
         
-        # 20 Dense sensor rays
-        self.sensor_angles = [int(-100 + i * (200 / 19)) for i in range(20)]
+        # 30 Dense sensor rays
+        self.sensor_angles = [int(-100 + i * (200 / 29)) for i in range(30)]
         self.sensor_distances = [300.0] * len(self.sensor_angles)
         self.max_ray_len = 300.0  
         self.target_look_point = (self.x, self.y)

@@ -81,7 +81,7 @@ def main():
             target_speed = car.min_speed + ((min_forward_clearance - 90.0) / 130.0) * (car.max_speed - car.min_speed)
 
         # Dynamic Path Look-Ahead scaled directly by current car velocity
-        look_ahead_distance = 100.0 + (car.speed * 12.0)
+        look_ahead_distance = (80.0 + (car.speed * 8.0))
         
         car_idx = 0
         min_distance = float('inf')
@@ -111,10 +111,23 @@ def main():
                 tangent_vec_y = target_world_node_y - car.y
                 t_norm = math.hypot(tangent_vec_x, tangent_vec_y)
                 if t_norm > 0:
+                    # 1. Measure the total space on the left 10 sensors vs the right 10 sensors
+                    left_space = sum(car.sensor_distances[0:10])
+                    right_space = sum(car.sensor_distances[10:20])
+                    
+                    # 2. Get the base perpendicular vector
                     perp_x = -tangent_vec_y / t_norm
                     perp_y = tangent_vec_x / t_norm
-                    target_world_node_x += perp_x * 75.0
-                    target_world_node_y += perp_y * 75.0
+                    
+                    # 3. CHOOSE DIRECTION DYNAMICALLY:
+                    # If left side has more space, keep the positive left vector multiplication.
+                    # If right side has more space, multiply by -1.0 to flip it completely to the right lane!
+                    if left_space >= right_space:
+                        target_world_node_x += perp_x * 75.0
+                        target_world_node_y += perp_y * 75.0
+                    else:
+                        target_world_node_x -= perp_x * 75.0
+                        target_world_node_y -= perp_y * 75.0
                     break
 
         car.target_look_point = (target_world_node_x, target_world_node_y)
@@ -164,23 +177,32 @@ def main():
             car = AutonomousCar(start_x, start_y, angle=0.4)
 
         screen.fill(COLOR_BG)
-        cam_x = car.x - RENDER_WIDTH // 2
-        cam_y = car.y - SCREEN_HEIGHT // 2
+        cam_x = car.x - (RENDER_WIDTH / 2) / camera_zoom
+        cam_y = car.y - (SCREEN_HEIGHT / 2) / camera_zoom
 
+      # Render Asphalt track footprint loops boundaries with dynamic zoom scaling operations
         for i in range(len(inner_walls)):
-            p_in1 = (float(inner_walls[i][0]) - cam_x, float(inner_walls[i][1]) - cam_y)
-            p_in2 = (float(inner_walls[(i+1)%len(inner_walls)][0]) - cam_x, float(inner_walls[(i+1)%len(inner_walls)][1]) - cam_y)
-            p_out1 = (float(outer_walls[i][0]) - cam_x, float(outer_walls[i][1]) - cam_y)
-            p_out2 = (float(outer_walls[(i+1)%len(outer_walls)][0]) - cam_x, float(outer_walls[(i+1)%len(outer_walls)][1]) - cam_y)
-            pygame.draw.line(screen, COLOR_WALL, p_in1, p_in2, 2)
-            pygame.draw.line(screen, COLOR_WALL, p_out1, p_out2, 2)
+            w1, w2 = inner_walls[i], inner_walls[(i+1)%len(inner_walls)]
+            w3, w4 = outer_walls[i], outer_walls[(i+1)%len(outer_walls)]
+            
+            p_in1 = (int((w1[0] - cam_x) * camera_zoom), int((w1[1] - cam_y) * camera_zoom))
+            p_in2 = (int((w2[0] - cam_x) * camera_zoom), int((w2[1] - cam_y) * camera_zoom))
+            p_out1 = (int((w3[0] - cam_x) * camera_zoom), int((w3[1] - cam_y) * camera_zoom))
+            p_out2 = (int((w4[0] - cam_x) * camera_zoom), int((w4[1] - cam_y) * camera_zoom))
+            pygame.draw.line(screen, COLOR_WALL, p_in1, p_in2, max(1, int(2 * camera_zoom)))
+            pygame.draw.line(screen, COLOR_WALL, p_out1, p_out2, max(1, int(2 * camera_zoom)))
 
         for obs in obstacles:
-            ox, oy, orad = int(obs[0] - cam_x), int(obs[1] - cam_y), int(obs[2])
-            pygame.draw.circle(screen, COLOR_OBSTACLE, (ox, oy), orad)
-            pygame.draw.circle(screen, (150, 30, 30), (ox, oy), orad, 2)
+            ox = int((obs[0] - cam_x) * camera_zoom)
+            oy = int((obs[1] - cam_y) * camera_zoom)
+            orad = int(obs[2] * camera_zoom)
+            if orad > 0:
+                pygame.draw.circle(screen, COLOR_OBSTACLE, (ox, oy), orad)
+                pygame.draw.circle(screen, (150, 30, 30), (ox, oy), orad, max(1, int(2 * camera_zoom)))
 
-        pygame.draw.circle(screen, COLOR_WAYPOINT, (int(car.target_look_point[0] - cam_x), int(car.target_look_point[1] - cam_y)), 6)
+        wx = int((car.target_look_point[0] - cam_x) * camera_zoom)
+        wy = int((car.target_look_point[1] - cam_y) * camera_zoom)
+        pygame.draw.circle(screen, COLOR_WAYPOINT, (wx, wy), max(2, int(6 * camera_zoom)))
 
         for idx, alpha in enumerate(car.sensor_angles):
             ray_angle = car.angle + np.radians(alpha)
